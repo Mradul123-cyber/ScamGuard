@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ScamGuard Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .risk-LOW      { @apply bg-gray-100 text-gray-700; }
+    .risk-MEDIUM   { @apply bg-yellow-100 text-yellow-800; }
+    .risk-HIGH     { @apply bg-orange-100 text-orange-800; }
+    .risk-CRITICAL { @apply bg-red-100 text-red-800; }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-900 font-sans">
+
+<!-- Header -->
+<header class="bg-indigo-700 text-white px-6 py-4 flex items-center justify-between shadow">
+  <div class="flex items-center gap-3">
+    <span class="text-2xl">🛡️</span>
+    <h1 class="text-xl font-bold tracking-tight">ScamGuard Dashboard</h1>
+  </div>
+  <span class="text-sm opacity-70">Image-Based Scam Detection · No AI</span>
+</header>
+
+<!-- Filter bar -->
+<div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap gap-3 items-center">
+  <label class="text-sm font-medium text-gray-600">Filter by risk:</label>
+  <select id="riskFilter" onchange="filterTable()"
+    class="border border-gray-300 rounded px-3 py-1.5 text-sm bg-white shadow-sm">
+    <option value="">All</option>
+    <option value="CRITICAL">CRITICAL</option>
+    <option value="HIGH">HIGH</option>
+    <option value="MEDIUM">MEDIUM</option>
+    <option value="LOW">LOW</option>
+  </select>
+  <label class="text-sm font-medium text-gray-600 ml-4">Filter by category:</label>
+  <select id="catFilter" onchange="filterTable()"
+    class="border border-gray-300 rounded px-3 py-1.5 text-sm bg-white shadow-sm">
+    <option value="">All</option>
+    <option value="CRYPTO_PROMO">Crypto Promo</option>
+    <option value="GAMBLING">Gambling</option>
+    <option value="INVESTMENT_SCHEME">Investment Scheme</option>
+    <option value="REFERRAL_SPAM">Referral Spam</option>
+    <option value="FAKE_PROFITS">Fake Profits</option>
+    <option value="TRADING_SIGNALS">Trading Signals</option>
+    <option value="AIRDROP_SCAM">Airdrop Scam</option>
+  </select>
+  <span class="ml-auto text-sm text-gray-400">
+    Auto-refresh every 30 s · <span id="lastRefresh"></span>
+  </span>
+</div>
+
+<!-- Table -->
+<div class="max-w-7xl mx-auto px-4 pb-10 overflow-x-auto">
+  <table class="w-full text-sm bg-white rounded-xl shadow overflow-hidden">
+    <thead class="bg-gray-100 text-gray-600 uppercase text-xs">
+      <tr>
+        <th class="px-4 py-3 text-left">ID</th>
+        <th class="px-4 py-3 text-left">Time (UTC)</th>
+        <th class="px-4 py-3 text-left">Guild</th>
+        <th class="px-4 py-3 text-left">User</th>
+        <th class="px-4 py-3 text-left">Risk</th>
+        <th class="px-4 py-3 text-left">Category</th>
+        <th class="px-4 py-3 text-left">Confidence</th>
+        <th class="px-4 py-3 text-left">Action</th>
+        <th class="px-4 py-3 text-left">Indicators</th>
+        <th class="px-4 py-3 text-left">FP?</th>
+      </tr>
+    </thead>
+    <tbody id="eventsBody" class="divide-y divide-gray-100">
+      {% for e in events %}
+      <tr data-risk="{{ e.risk_level }}" data-cat="{{ e.category }}"
+          class="hover:bg-gray-50 transition {% if e.is_false_positive %}opacity-40{% endif %}">
+        <td class="px-4 py-3 font-mono text-xs text-gray-500">#{{ e.id }}</td>
+        <td class="px-4 py-3 text-xs whitespace-nowrap">
+          {{ e.created_at.strftime('%Y-%m-%d %H:%M') }}
+        </td>
+        <td class="px-4 py-3 font-mono text-xs">{{ e.guild_id }}</td>
+        <td class="px-4 py-3 font-mono text-xs">{{ e.user_id }}</td>
+        <td class="px-4 py-3">
+          <span class="px-2 py-0.5 rounded text-xs font-semibold
+            {% if e.risk_level == 'CRITICAL' %}bg-red-100 text-red-700
+            {% elif e.risk_level == 'HIGH' %}bg-orange-100 text-orange-700
+            {% elif e.risk_level == 'MEDIUM' %}bg-yellow-100 text-yellow-700
+            {% else %}bg-gray-100 text-gray-600{% endif %}">
+            {{ e.risk_level }}
+          </span>
+        </td>
+        <td class="px-4 py-3 text-xs">{{ e.category.replace('_', ' ') | title }}</td>
+        <td class="px-4 py-3">
+          <div class="flex items-center gap-2">
+            <div class="w-16 bg-gray-200 rounded-full h-1.5">
+              <div class="h-1.5 rounded-full
+                {% if e.confidence >= 0.90 %}bg-red-500
+                {% elif e.confidence >= 0.75 %}bg-orange-400
+                {% elif e.confidence >= 0.55 %}bg-yellow-400
+                {% else %}bg-gray-400{% endif %}"
+                style="width:{{ (e.confidence * 100)|int }}%"></div>
+            </div>
+            <span class="text-xs font-mono">{{ "%.0f"|format(e.confidence * 100) }}%</span>
+          </div>
+        </td>
+        <td class="px-4 py-3 text-xs text-gray-600">
+          {{ e.action_taken.replace('_', ' ') | title }}
+        </td>
+        <td class="px-4 py-3 text-xs text-gray-600 max-w-xs">
+          <details class="cursor-pointer">
+            <summary class="text-indigo-600 hover:underline">
+              {{ e.indicators | length }} indicator(s)
+            </summary>
+            <ul class="mt-1 space-y-0.5 list-disc list-inside text-gray-500">
+              {% for ind in e.indicators[:5] %}
+              <li>{{ ind }}</li>
+              {% endfor %}
+            </ul>
+          </details>
+        </td>
+        <td class="px-4 py-3">
+          {% if e.is_false_positive %}
+          <span class="text-xs text-gray-400 italic">Marked FP</span>
+          {% else %}
+          <button onclick="markFP({{ e.id }}, this)"
+            class="text-xs px-2 py-1 rounded border border-gray-300 text-gray-500
+                   hover:bg-red-50 hover:border-red-300 hover:text-red-600 transition">
+            Mark FP
+          </button>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="10" class="px-4 py-10 text-center text-gray-400">
+          No detections yet. The bot will start logging as images are posted.
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<script>
+
+  function filterTable() {
+    const risk = document.getElementById("riskFilter").value;
+    const cat  = document.getElementById("catFilter").value;
+    document.querySelectorAll("#eventsBody tr[data-risk]").forEach(row => {
+      const riskMatch = !risk || row.dataset.risk === risk;
+      const catMatch  = !cat  || row.dataset.cat  === cat;
+      row.style.display = riskMatch && catMatch ? "" : "none";
+    });
+  }
+
+  async function markFP(id, btn) {
+    const secret = window.localStorage.getItem("sgSecret") || prompt("Dashboard secret:");
+    if (!secret) return;
+    window.localStorage.setItem("sgSecret", secret);
+    const res = await fetch(`/api/events/${id}/fp?reviewer_id=0`, {
+      method: "POST",
+      headers: { "x-dashboard-secret": secret },
+    });
+    if (res.ok) {
+      btn.closest("tr").classList.add("opacity-40");
+      btn.replaceWith(Object.assign(document.createElement("span"), {
+        className: "text-xs text-gray-400 italic",
+        textContent: "Marked FP",
+      }));
+    } else {
+      alert("Failed — check your secret.");
+    }
+  }
+
+  // Auto-refresh
+  function refresh() {
+    document.getElementById("lastRefresh").textContent =
+      new Date().toLocaleTimeString();
+  }
+  refresh();
+  setInterval(() => location.reload(), 30_000);
+</script>
+</body>
+</html>
